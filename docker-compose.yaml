@@ -1,0 +1,64 @@
+# burger's Asterisk (PrivateDial on mlan/asterisk) and the database it reads
+# Hula's member extensions from. Clone this repository to /root/asterisk;
+# conf/ is Asterisk's config directory. Settings come from .env (copy
+# .env.example), secrets for conf/ from ./make-secrets.sh.
+name: asterisk
+
+services:
+  tele:
+    image: mlan/asterisk:xtra               # xtra has res_config_pgsql
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy          # Asterisk connects to it on startup
+    cap_add:
+      - sys_ptrace                          # Only here to help testing
+      - net_admin                           # Allow NFT, used by AutoBan
+      - net_raw                             # Allow NFT, used by AutoBan
+    ports:
+      - "${SMS_PORT-8080}:${WEBSMSD_PORT:-80}" # WEBSMSD port mapping
+      - "5060:5060/udp"                     # SIP UDP port
+      - "5060:5060"                         # SIP TCP port
+      - "5061:5061"                         # SIP TLS port
+      - "10000-10099:10000-10099/udp"       # RTP ports
+      - "${PBX_LAN_ADDRESS:?set PBX_LAN_ADDRESS in .env}:5038:5038" # AMI, for Hula's test calls
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - audio
+    environment:
+      - SYSLOG_LEVEL=${SYSLOG_LEVEL-4}      # Logging
+      - HOSTNAME=${TELE_SRV-burger}.${DOMAIN-hackeriet.no}
+      - PULSE_SERVER=unix:/run/pulse/socket # Use host audio
+      - PULSE_COOKIE=/run/pulse/cookie      # Use host audio
+      - WEBSMSD_PORT=${WEBSMSD_PORT-80}     # WEBSMSD internal port
+    volumes:
+      - tele-conf:/srv                      # Persistent storage
+      - ./conf:/etc/asterisk
+      - ./pulse:/run/pulse:rshared          # Use host audio
+      - ./sounds:/var/lib/asterisk/sounds/ext
+      - ./agi:/etc/asterisk/agi
+      - /etc/localtime:/etc/localtime:ro    # Use host timezone
+
+  postgres:
+    image: postgres:17-alpine
+    restart: always
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      - HULA_DB_PASSWORD=${HULA_DB_PASSWORD:?set HULA_DB_PASSWORD in .env}
+      - ASTERISK_DB_PASSWORD=${ASTERISK_DB_PASSWORD:?set ASTERISK_DB_PASSWORD in .env}
+      - HULA_ADDRESS=${HULA_ADDRESS:?set HULA_ADDRESS in .env}
+    ports:
+      - "${PBX_LAN_ADDRESS:?set PBX_LAN_ADDRESS in .env}:5432:5432" # for Hula
+    volumes:
+      - pbx-db:/var/lib/postgresql/data
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "hula_pbx"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  tele-conf:                                # Persist
+  pbx-db:
