@@ -1,5 +1,5 @@
 # burger's Asterisk (PrivateDial on mlan/asterisk) and the database it reads
-# Hula's member extensions from. Clone this repository to /root/asterisk;
+# Hula's member extensions from. Clone this repository to /opt/hulasterisk;
 # conf/ is Asterisk's config directory. Settings come from .env (copy
 # .env.example), secrets for conf/ from ./make-secrets.sh.
 name: asterisk
@@ -34,6 +34,8 @@ services:
       - WEBSMSD_PORT=${WEBSMSD_PORT-80}     # WEBSMSD internal port
     volumes:
       - tele-conf:/srv                      # Persistent storage
+      - ./certificate/installed:/srv/etc/ssl/asterisk # From certbot
+      - ./asterisk/load-new-certificate:/etc/service/load-new-certificate/run:ro
       - ./conf:/etc/asterisk
       - ./pulse:/run/pulse:rshared          # Use host audio
       - ./sounds:/var/lib/asterisk/sounds/ext
@@ -58,6 +60,36 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Gets and renews the certificate for SIP over TLS. Set COMPOSE_PROFILES=certificate
+  # in .env to turn it on. Unprivileged, and sees nothing of Asterisk but the certificate.
+  certbot:
+    # Pinned, since it handles the private key. To update: change version and digest.
+    image: certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
+    profiles: [certificate]
+    restart: always
+    init: true
+    user: "100:101"                         # asterisk in the tele container
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - while :; do /request-certificate.sh || echo "Failed; trying again in 12 hours."; sleep 12h; done
+    healthcheck:                            # Unhealthy if there are under 14 days left
+      test: ["CMD", "openssl", "x509", "-in", "/certificate/cert.pem", "-noout", "-checkend", "1209600"]
+      interval: 1h
+      start_period: 2m
+    logging:
+      driver: journald                      # Keeps a record of every certificate installed
+    tmpfs: [/tmp, /var/log/letsencrypt, /var/lib/letsencrypt]
+    ports:
+      - "80:80"                             # Only answers during Let's Encrypt's check
+    volumes:
+      - ./certificate/account:/etc/letsencrypt
+      - ./certificate/installed:/certificate
+      - ./certbot/request-certificate.sh:/request-certificate.sh:ro
 
 volumes:
   tele-conf:                                # Persist

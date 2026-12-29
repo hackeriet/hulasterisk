@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs in the tele container, as a service next to Asterisk. When certbot has
+# installed a new certificate, restarts Asterisk once no calls are active.
+#
+# A reload isn't enough: in Asterisk 22.11, reloading after the certificate has
+# changed closes the TLS port every other time.
+fingerprint() { openssl x509 -noout -fingerprint -sha256 2>/dev/null; }
+
+restarted_for=
+while sleep 600; do
+    installed=$(fingerprint </etc/ssl/asterisk/cert.pem) || continue
+    served=$(timeout 10 openssl s_client -connect 127.0.0.1:5061 </dev/null 2>/dev/null | fingerprint)
+    # At most one restart per certificate, in case TLS is broken for another reason.
+    if [ "$installed" != "$served" ] && [ "$installed" != "$restarted_for" ]; then
+        echo "New TLS certificate: Asterisk will restart when no calls are active ($installed)"
+        asterisk -rx "core restart when convenient" && restarted_for=$installed
+    fi
+done

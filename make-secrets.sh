@@ -27,3 +27,8 @@ printf 'secret = %s\npermit = %s/255.255.255.255\n' "$ami_secret" "$hula_address
 # Asterisk runs as uid 100 in the container; keep the owner of the rest of conf/.
 chown --reference=conf/asterisk.conf conf/secrets conf/secrets/*.conf 2>/dev/null || true
 echo "Wrote conf/secrets/res_pgsql.conf and conf/secrets/manager_hula.conf"
+
+# For the certbot container, which runs as this user (asterisk in the tele container).
+mkdir -p certificate/account certificate/installed
+chmod 700 certificate certificate/account
+chown -R 100:101 certificate || echo "Run this as root, or certbot can't write to certificate/." >&2
