@@ -1,3 +1,4 @@
 .env
 conf/secrets/
 pulse/
+certificate/
