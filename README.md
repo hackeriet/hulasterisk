@@ -81,11 +81,10 @@ SIP over TLS (port 5061) uses a Let's Encrypt certificate for
 `tlf.hackeriet.no`. Until there is one, Asterisk uses a self-signed certificate
 it generates itself.
 
-The certificate deliberately doesn't cover `hackeriet.no`. Asterisk is exposed to
-the internet and can read the key, and a key for `hackeriet.no` would let whoever
-took it pose as the website and Hula's login. So phones using TLS need
-`tlf.hackeriet.no` as their server: a phone that finds the PBX through SRV records
-for `hackeriet.no` expects that name in the certificate.
+Members' addresses are `4225@tlf.hackeriet.no`, not `4225@hackeriet.no`, which
+would need a certificate for `hackeriet.no`. Asterisk is exposed to the internet and
+can read the key, and with a key for `hackeriet.no`, whoever took it could pose as
+the website and Hula's login.
 
 1. `tlf.hackeriet.no` must point to burger (A and AAAA).
 2. Port 80 on burger must be reachable from the internet. Nothing answers there
